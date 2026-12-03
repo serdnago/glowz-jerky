@@ -392,31 +392,6 @@ $("#stockGrid").addEventListener("click", e => {
   addToCart({ flavor: s.flavor, size: s.size, mods: s.mods, qty: 1, ready: true });
 });
 
-// ============ REWARDS ============
-function renderCalc() {
-  const c = Number($("#credits").value);
-  const earned = Math.floor(c / 30);
-  const next = (earned + 1) * 30;
-  const into = c % 30;
-  $("#creditsVal").textContent = c;
-  $("#progFill").style.width = (into / 30 * 100) + "%";
-  $(".progress__ticks").innerHTML = `<span>${earned * 30}</span><span>${next}</span>`;
-  $("#calcOut").innerHTML = earned
-    ? `You've earned <b>${earned} × $25 = ${money(earned * 25)}</b> in rewards. Just <b>${next - c}</b> more bag${next - c > 1 ? "s" : ""} to your next $25.`
-    : `<b>${next - c}</b> more bag${next - c > 1 ? "s" : ""} until your first <b>$25</b> reward.`;
-}
-$("#credits").addEventListener("input", renderCalc);
-
-const YEAR = new Date().getFullYear();
-function renderBoard(which) {
-  $$(".tab").forEach(t => t.classList.toggle("is-active", t.dataset.board === which));
-  const blurb = which === "annual" ? `${YEAR} race is on` : "Legends live here";
-  $("#board").innerHTML = [1, 2, 3, 4, 5].map(n =>
-    `<li><b>${n}</b> ${n === 1 ? `👑 ${blurb} — claim it!` : "Your nickname here 👀"}</li>`).join("");
-}
-$$(".tab").forEach(t => t.addEventListener("click", () => renderBoard(t.dataset.board)));
-$('.tab[data-board="annual"]').textContent = `${YEAR} Annual`;
-
 // ============ REVIEWS ============
 let rating = 0;
 $("#reviewFlavor").innerHTML = `<option value="">Which flavor?</option>` +
@@ -448,9 +423,9 @@ $("#contactForm").addEventListener("submit", e => {
 const io = new IntersectionObserver(entries => entries.forEach(en => {
   if (en.isIntersecting) { en.target.classList.add("is-in"); io.unobserve(en.target); }
 }), { threshold: 0.15 });
-$$(".podium__card, .step, .deal, .story__photo, .gens li, .reward-card, .review-form, .contact__form, .h2")
+$$(".podium__card, .step, .deal, .story__photo, .gens li, .review-form, .contact__form, .h2")
   .forEach(el => { el.classList.add("reveal"); io.observe(el); });
 
 // ============ INIT ============
-renderFlavors(); updatePreview(); renderCart(); renderStock(); renderCalc(); renderBoard("annual");
+renderFlavors(); updatePreview(); renderCart(); renderStock();
 loadInventory();
