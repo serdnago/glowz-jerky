@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Kaushan+Script&family=Permanent+Marker&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261203c">
+  <link rel="stylesheet" href="styles.css?v=20261203d">
   <style>
     body { background: var(--cream); }
     [hidden] { display: none !important; }
@@ -46,6 +46,11 @@
     .order__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .order__actions select, .order__actions textarea { font: inherit; border: 2px solid var(--kraft); border-radius: 10px; padding: 8px 10px; background: var(--cream); }
     .order__actions textarea { flex: 1; min-width: 200px; min-height: 40px; resize: vertical; }
+    .notify { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--cream); border: 2px dashed var(--kraft-2); }
+    .notify.is-lit { background: #fff4e5; border: 2px solid var(--lava); animation: pulse-notify 1.2s ease-in-out 3; }
+    .notify__label { flex-basis: 100%; font-size: .9rem; color: var(--muted); }
+    .notify.is-lit .notify__label { color: var(--ink); }
+    @keyframes pulse-notify { 50% { box-shadow: 0 0 0 6px rgba(255, 90, 31, .25); } }
     .empty { text-align: center; padding: 40px; color: var(--muted); border: 3px dashed var(--kraft-2); border-radius: 18px; }
     .err { color: var(--hibiscus); font-weight: 700; }
     @media (max-width: 600px) { .order__grid { grid-template-columns: 1fr; } .order__total { margin-left: 0; } }
@@ -74,6 +79,6 @@
   <div class="orders" id="orders"></div>
 </main>
 
-<script src="admin.js?v=20261203c"></script>
+<script src="admin.js?v=20261203d"></script>
 </body>
 </html>

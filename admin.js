@@ -11,6 +11,42 @@ let password = "";
 try { password = sessionStorage.getItem("glowzAdmin") || ""; } catch {}
 let orders = [];
 let filter = "Open";
+let justChanged = null; // order whose status was just changed: stays visible with notify buttons lit
+
+// ============ CUSTOMER NOTIFICATIONS (sent from the owner's own phone) ============
+function statusMessage(o) {
+  const first = String(o.customer_name).trim().split(/\s+/)[0];
+  const n = o.order_number;
+  const pay = `Total ${money(o.total)}, pay with ${o.payment}.`;
+  const ready = {
+    pickup: `is READY for pickup! 🤙 Reply to set a pickup time. ${pay}`,
+    delivery: `is READY! We'll reach out to schedule your Oʻahu delivery. ${pay}`,
+    shipping: `is packed and shipping soon! 📦 ${pay}`,
+  }[o.fulfillment];
+  return {
+    New: `Aloha ${first}! We got your GLOWZ Jerky order ${n} 🤙 We'll confirm with you soon.`,
+    Preparing: `Aloha ${first}! Your GLOWZ Jerky order ${n} is being made now 🔥 Made-to-order jerky takes about 1–2 weeks. Mahalo!`,
+    Ready: `Aloha ${first}! Your GLOWZ Jerky order ${n} ${ready}`,
+    Completed: `Mahalo ${first} for your GLOWZ Jerky order ${n}! Hope you love it 🤙 We'd love a review: ${location.origin}/#reviews`,
+    Canceled: `Aloha ${first}, your GLOWZ Jerky order ${n} has been canceled. Questions? Just reply to this message.`,
+  }[o.status];
+}
+
+function notifyLinks(o) {
+  const msg = statusMessage(o);
+  if (!msg) return "";
+  let digits = String(o.phone || "").replace(/[^\d+]/g, "");
+  if (/^\d{10}$/.test(digits)) digits = "+1" + digits; // US number without country code
+  const text = digits ? `<a class="btn btn--sm btn--lava" href="sms:${esc(digits)}?&body=${encodeURIComponent(msg)}">📱 Text customer</a>` : "";
+  const mail = o.email
+    ? `<a class="btn btn--sm btn--dark" href="mailto:${esc(o.email)}?subject=${encodeURIComponent(`Your GLOWZ Jerky order ${o.order_number}: ${o.status}`)}&body=${encodeURIComponent(msg)}">📩 Email customer</a>`
+    : "";
+  if (!text && !mail) return "";
+  return `<div class="notify ${o.order_number === justChanged ? "is-lit" : ""}">
+    <span class="notify__label">${o.order_number === justChanged ? `✅ Marked <b>${esc(o.status)}</b> — let ${esc(String(o.customer_name).split(/\s+/)[0])} know:` : `Tell the customer it's <b>${esc(o.status)}</b>:`}</span>
+    ${text}${mail}
+  </div>`;
+}
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -59,7 +95,9 @@ function render() {
   $("#filters").innerHTML = tabs.map(t =>
     `<button data-filter="${t}" class="${t === filter ? "is-active" : ""}">${t} (${count(t)})</button>`).join("");
 
-  const shown = filter === "All" ? orders : filter === "Open" ? open : orders.filter(o => o.status === filter);
+  const shown = (filter === "All" ? orders : filter === "Open" ? open : orders.filter(o => o.status === filter).slice())
+    .concat(orders.filter(o => o.order_number === justChanged)) // keep it on screen until its customer is notified
+    .filter((o, i, all) => all.indexOf(o) === i);
   $("#orders").innerHTML = shown.length ? shown.map(o => `
     <article class="order" data-status="${esc(o.status)}" data-num="${esc(o.order_number)}">
       <div class="order__head">
@@ -85,6 +123,7 @@ function render() {
         <textarea data-notes placeholder="Private notes (paid? pickup time?)">${esc(o.owner_notes)}</textarea>
         <button class="btn btn--sm btn--dark" data-save-notes>Save notes</button>
       </div>
+      ${notifyLinks(o)}
     </article>`).join("") : `<div class="empty">No ${filter === "All" ? "" : filter.toLowerCase() + " "}orders yet. 🤙</div>`;
 }
 
@@ -98,7 +137,7 @@ $("#logout").addEventListener("click", () => signOut());
 $("#refresh").addEventListener("click", load);
 $("#filters").addEventListener("click", e => {
   const b = e.target.closest("[data-filter]");
-  if (b) { filter = b.dataset.filter; render(); }
+  if (b) { filter = b.dataset.filter; justChanged = null; render(); }
 });
 
 $("#orders").addEventListener("change", async e => {
@@ -109,7 +148,9 @@ $("#orders").addEventListener("change", async e => {
   try {
     await api(`/api/admin/orders/${num}`, { method: "PATCH", body: JSON.stringify({ status }) });
     orders.find(o => o.order_number === num).status = status;
+    justChanged = num;
     render();
+    document.querySelector(`.order[data-num="${num}"] .notify`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   } catch (err) {
     if (err.message !== "unauthorized") { alert(err.message); load(); }
   }
