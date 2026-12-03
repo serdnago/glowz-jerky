@@ -10,7 +10,7 @@ const FLAVORS = [
   { name: "Korean BBQ",    desc: "Garlic, ginger, sesame", tag: "#1 Fave", health: false },
   { name: "Kiawe Smoke",   desc: "Island wood smoke",     tag: "#2 Fave", health: true },
   { name: "Teriyaki",      desc: "The family original",   tag: "#3 Fave", health: true },
-  { name: "Original",      desc: "Classic & savory",       health: false },
+  { name: "Original",      desc: "Classic & savory",       health: true },
   { name: "Hickory Smoke", desc: "Bold mainland smoke",    health: true },
   { name: "Char Siu",      desc: "Sweet & sticky",         health: false },
   { name: "Old Fashion",   desc: "Old-school peppery",     health: true },
