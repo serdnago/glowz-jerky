@@ -174,9 +174,10 @@ export default {
     const { pathname } = url;
     const method = request.method;
 
-    // One real address: send www and workers.dev visitors to glowzjerky.com (keeps path and query)
+    // One real address: send www, workers.dev and plain-http visitors to https://glowzjerky.com (keeps path and query)
     if (env.CANONICAL_REDIRECT !== "off" &&
-        (url.hostname === `www.${CANONICAL_HOST}` || url.hostname.endsWith(".workers.dev"))) {
+        (url.hostname === `www.${CANONICAL_HOST}` || url.hostname.endsWith(".workers.dev") ||
+         (url.hostname === CANONICAL_HOST && url.protocol === "http:"))) {
       const to = `https://${CANONICAL_HOST}${pathname}${url.search}`;
       return Response.redirect(to, method === "GET" || method === "HEAD" ? 301 : 308);
     }
