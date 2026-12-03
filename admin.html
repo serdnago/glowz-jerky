@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Kaushan+Script&family=Permanent+Marker&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261203d">
+  <link rel="stylesheet" href="styles.css?v=20261203f">
   <style>
     body { background: var(--cream); }
     [hidden] { display: none !important; }
@@ -18,6 +18,35 @@
     .admin__top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
     .admin__top h1 { font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 2.2rem; margin: 0; }
     .admin__top .spacer { flex: 1; }
+    .views { display: inline-flex; background: var(--char); border-radius: 999px; padding: 4px; }
+    .view-tab { border: 0; background: transparent; color: #cdb59a; border-radius: 999px; padding: 9px 18px; font-family: var(--display); font-size: 1.15rem; letter-spacing: .5px; text-transform: uppercase; }
+    .view-tab.is-active { background: var(--lava); color: #fff; }
+    .stock-form { background: #fff; border: 2px solid var(--kraft); border-radius: 16px; padding: 18px; margin-bottom: 24px; display: grid; gap: 12px; justify-items: start; }
+    .stock-form h2, .stock-h { font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 1.5rem; margin: 0; }
+    .stock-h { margin: 8px 0 12px; }
+    .stock-form__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; width: 100%; align-items: end; }
+    .stock-form label { display: grid; gap: 4px; font-weight: 700; font-size: .9rem; }
+    .stock-form select, .stock-form input[type=number] { font: inherit; font-weight: 400; border: 2px solid var(--kraft); border-radius: 10px; padding: 9px 10px; background: var(--cream); width: 100%; }
+    .stock-form__check { display: flex !important; align-items: center; gap: 8px; font-weight: 500 !important; padding-bottom: 10px; }
+    .stock-form__check input { width: 18px; height: 18px; accent-color: var(--lava); }
+    .stock-form__check.is-off { opacity: .4; }
+    .stock-list { display: grid; gap: 8px; margin-bottom: 24px; }
+    .stock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; background: #fff; border: 2px solid var(--kraft); border-radius: 14px; padding: 10px 14px; }
+    .stock-row.is-out { opacity: .6; border-style: dashed; }
+    .stock-row__name { flex: 1; min-width: 180px; font-weight: 700; }
+    .stock-row__qty { font-family: var(--display); font-size: 1.8rem; min-width: 56px; text-align: center; color: var(--lava); }
+    .stock-row.is-out .stock-row__qty { color: var(--muted); }
+    .stock-row button { border: 2px solid var(--char); background: transparent; border-radius: 10px; width: 40px; height: 40px; font-size: 1.2rem; font-weight: 700; }
+    .stock-row button.rm { width: auto; padding: 0 10px; font-size: .85rem; border-color: var(--kraft-2); color: var(--hibiscus); }
+    .stock-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: .9rem; }
+    .stock-log li { display: flex; gap: 10px; flex-wrap: wrap; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.6); }
+    .stock-log .chg { font-weight: 700; min-width: 40px; }
+    .stock-log .chg.up { color: var(--leaf-2); }
+    .stock-log .chg.down { color: var(--hibiscus); }
+    .in-stock { display: inline-block; margin-left: 6px; font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #e3f4e8; color: var(--leaf); }
+    .in-stock.none { background: var(--kraft); color: var(--muted); }
+    .admin-toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 160%); z-index: 50; max-width: calc(100% - 32px); background: var(--char); color: var(--cream); padding: 12px 20px; border-radius: 16px; font-weight: 700; box-shadow: var(--shadow); transition: transform .3s; }
+    .admin-toast.is-on { transform: translate(-50%, 0); }
     .btn--dark { background: var(--char); color: var(--cream); }
     .login { max-width: 380px; margin: 12vh auto; background: #fff; border-radius: var(--radius); padding: 30px; box-shadow: var(--shadow); display: grid; gap: 12px; text-align: center; }
     .login input { width: 100%; padding: 13px 15px; border-radius: 12px; border: 2px solid var(--kraft); background: var(--cream); font: inherit; }
@@ -53,7 +82,12 @@
     @keyframes pulse-notify { 50% { box-shadow: 0 0 0 6px rgba(255, 90, 31, .25); } }
     .empty { text-align: center; padding: 40px; color: var(--muted); border: 3px dashed var(--kraft-2); border-radius: 18px; }
     .err { color: var(--hibiscus); font-weight: 700; }
-    @media (max-width: 600px) { .order__grid { grid-template-columns: 1fr; } .order__total { margin-left: 0; } }
+    @media (max-width: 600px) {
+      .order__grid { grid-template-columns: 1fr; } .order__total { margin-left: 0; }
+      .stock-row__name { flex-basis: 100%; }
+      .stock-row .rm { margin-left: auto; }
+      .view-tab { padding: 8px 12px; font-size: 1rem; }
+    }
   </style>
 </head>
 <body>
@@ -68,17 +102,60 @@
 
 <main class="admin" id="admin" hidden>
   <div class="admin__top">
-    <h1>🧾 Orders</h1>
+    <nav class="views" role="tablist">
+      <button class="view-tab is-active" data-view="orders" role="tab">🧾 Orders</button>
+      <button class="view-tab" data-view="stock" role="tab">📦 Stock</button>
+    </nav>
     <span class="spacer"></span>
     <span class="order__meta" id="updated"></span>
     <button class="btn btn--sm btn--lava" id="refresh">↻ Refresh</button>
     <button class="btn btn--sm btn--dark" id="logout">Sign out</button>
   </div>
-  <div class="stats" id="stats"></div>
-  <div class="filters" id="filters"></div>
-  <div class="orders" id="orders"></div>
-</main>
 
-<script src="admin.js?v=20261203d"></script>
+  <section id="ordersView">
+    <div class="stats" id="stats"></div>
+    <div class="filters" id="filters"></div>
+    <div class="orders" id="orders"></div>
+  </section>
+
+  <section id="stockView" hidden>
+    <div class="stats" id="stockStats"></div>
+    <form class="stock-form" id="stockForm">
+      <h2>Set a stock count</h2>
+      <p class="order__meta">Pick the exact product. When an order is marked <b>Completed</b>, matching items come out of stock automatically.</p>
+      <div class="stock-form__grid">
+        <label>Flavor <select name="flavor" id="sfFlavor" required></select></label>
+        <label>Size
+          <select name="size" required>
+            <option value="regular">Regular · 4.5 oz</option>
+            <option value="large">Mega · 13.5 oz</option>
+          </select>
+        </label>
+        <label>Heat
+          <select name="heat" id="sfHeat">
+            <option value="">No heat</option>
+            <option>Black Pepper</option>
+            <option>Ghost Pepper</option>
+            <option>Carolina Reaper</option>
+          </select>
+        </label>
+        <label id="sfLevelWrap" hidden>Heat level
+          <select name="level" id="sfLevel"></select>
+        </label>
+        <label class="stock-form__check" id="sfHealthWrap"><input type="checkbox" name="health" id="sfHealth"> Reduced Sodium &amp; 50% Less Sugar</label>
+        <label>How many bags? <input type="number" name="qty" min="0" max="10000" step="1" inputmode="numeric" required></label>
+      </div>
+      <button class="btn btn--lava" type="submit">Save count</button>
+      <span class="order__meta" id="sfMsg"></span>
+    </form>
+    <h2 class="stock-h">In stock</h2>
+    <div class="stock-list" id="stockList"></div>
+    <h2 class="stock-h">Recent changes</h2>
+    <ul class="stock-log" id="stockLog"></ul>
+  </section>
+</main>
+<div class="admin-toast" id="adminToast" role="status"></div>
+
+<script src="admin.js?v=20261203f"></script>
 </body>
 </html>

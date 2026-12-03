@@ -9,9 +9,29 @@ const when = iso => new Date(iso).toLocaleString("en-US", { timeZone: "Pacific/H
 
 let password = "";
 try { password = sessionStorage.getItem("glowzAdmin") || ""; } catch {}
+// Flavors and whether they offer reduced sodium / sugar (keep in sync with app.js)
+const FLAVORS = {
+  "Korean BBQ": false, "Kiawe Smoke": true, "Teriyaki": true, "Original": true,
+  "Hickory Smoke": true, "Char Siu": false, "Old Fashion": true, "Mystery Bag": false,
+};
+const HEALTH = "Reduced Sodium + 50% Less Sugar";
+const SCALED_HEAT = ["Ghost Pepper", "Carolina Reaper"];
+
 let orders = [];
+let stock = { items: [], log: [] };
 let filter = "Open";
+let view = "orders";
 let justChanged = null; // order whose status was just changed: stays visible with notify buttons lit
+
+function toast(msg) {
+  const t = $("#adminToast");
+  t.textContent = msg;
+  t.classList.add("is-on");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("is-on"), 4000);
+}
+
+const stockFor = i => stock.items.find(r => r.flavor === i.flavor && r.size === i.size && r.mods === (i.mods || ""));
 
 // ============ CUSTOMER NOTIFICATIONS (sent from the owner's own phone) ============
 function statusMessage(o) {
@@ -71,14 +91,25 @@ function signOut(msg) {
 async function load() {
   $("#updated").textContent = "Loading…";
   try {
-    ({ orders } = await api("/api/admin/orders?limit=500"));
+    [{ orders }, stock] = await Promise.all([api("/api/admin/orders?limit=500"), api("/api/admin/inventory")]);
     $("#login").hidden = true;
     $("#admin").hidden = false;
     $("#updated").textContent = "Updated " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     render();
+    renderStock();
   } catch (err) {
     if (err.message !== "unauthorized") $("#updated").textContent = "⚠️ " + err.message;
   }
+}
+
+// On open orders, show how many of each item are already in stock
+function stockBadge(o, i) {
+  if (o.status === "Completed" || o.status === "Canceled") return "";
+  const row = stockFor(i);
+  if (!row) return "";
+  return row.qty > 0
+    ? `<span class="in-stock">📦 ${row.qty} in stock</span>`
+    : `<span class="in-stock none">0 in stock</span>`;
 }
 
 function render() {
@@ -105,7 +136,8 @@ function render() {
         <span class="order__meta">${when(o.created_at)} HST</span>
         <span class="order__total">${money(o.total)}</span>
       </div>
-      <ul>${o.items.map(i => `<li><b>${i.qty} ×</b> ${esc(i.flavor)} — ${esc(i.sizeLabel)}${i.mods ? " · " + esc(i.mods) : ""}${i.ready ? " · ✅ ready stock" : ""}</li>`).join("")}</ul>
+      <ul>${o.items.map(i => `<li><b>${i.qty} ×</b> ${esc(i.flavor)} — ${esc(i.sizeLabel)}${i.mods ? " · " + esc(i.mods) : ""}${i.ready ? " · ✅ ready stock" : ""}${stockBadge(o, i)}</li>`).join("")}</ul>
+      ${o.stock_deducted?.length ? `<div class="order__meta">📦 Taken from stock: ${o.stock_deducted.map(p => `${p.qty} × ${esc(p.label)}`).join(", ")}</div>` : ""}
       <div class="order__grid">
         <div><span>Customer:</span> ${esc(o.customer_name)}${o.member ? " ⭐ member" : ""}</div>
         ${o.email || o.phone ? `
@@ -146,10 +178,18 @@ $("#orders").addEventListener("change", async e => {
   const num = card.dataset.num;
   const status = e.target.value;
   try {
-    await api(`/api/admin/orders/${num}`, { method: "PATCH", body: JSON.stringify({ status }) });
-    orders.find(o => o.order_number === num).status = status;
+    const res = await api(`/api/admin/orders/${num}`, { method: "PATCH", body: JSON.stringify({ status }) });
     justChanged = num;
-    render();
+    if (res.stock?.length) {
+      const taken = res.stock[0].change < 0;
+      toast(`📦 ${taken ? "Taken from" : "Put back into"} stock: ` +
+        res.stock.map(s => `${Math.abs(s.change)} × ${s.label}`).join(", "));
+      await load(); // refresh counts and the order's stock record
+    } else {
+      orders.find(o => o.order_number === num).status = status;
+      if (status === "Completed") toast("Completed — none of these items were in stock, so stock is unchanged.");
+      render();
+    }
     document.querySelector(`.order[data-num="${num}"] .notify`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   } catch (err) {
     if (err.message !== "unauthorized") { alert(err.message); load(); }
@@ -166,6 +206,105 @@ $("#orders").addEventListener("click", async e => {
     orders.find(o => o.order_number === num).owner_notes = owner_notes;
     e.target.textContent = "Saved ✓";
     setTimeout(() => (e.target.textContent = "Save notes"), 1500);
+  } catch (err) {
+    if (err.message !== "unauthorized") alert(err.message);
+  }
+});
+
+// ============ STOCK ============
+function renderStock() {
+  const items = stock.items;
+  const total = items.reduce((s, r) => s + r.qty, 0);
+  const regular = items.filter(r => r.size === "regular").reduce((s, r) => s + r.qty, 0);
+  $("#stockStats").innerHTML = `
+    <div class="stat"><b>${total}</b><small>Bags in stock</small></div>
+    <div class="stat"><b>${regular}</b><small>Regular · 4.5 oz</small></div>
+    <div class="stat"><b>${total - regular}</b><small>Mega · 13.5 oz</small></div>
+    <div class="stat"><b>${items.filter(r => r.qty === 0).length}</b><small>Products at 0</small></div>`;
+
+  $("#stockList").innerHTML = items.length ? items.map(r => `
+    <div class="stock-row ${r.qty === 0 ? "is-out" : ""}" data-id="${r.id}">
+      <span class="stock-row__name">${esc(r.label)}</span>
+      <button type="button" data-delta="-1" aria-label="Remove one">−</button>
+      <span class="stock-row__qty">${r.qty}</span>
+      <button type="button" data-delta="1" aria-label="Add one">+</button>
+      <button type="button" class="rm" data-remove>Remove</button>
+    </div>`).join("") : `<div class="empty">Nothing in stock yet. Use the form above to add your first count. 📦</div>`;
+
+  $("#stockLog").innerHTML = stock.log.length ? stock.log.slice(0, 40).map(l => `
+    <li>
+      <span class="chg ${l.change > 0 ? "up" : "down"}">${l.change > 0 ? "+" : ""}${l.change}</span>
+      <span>${esc(l.label)} → <b>${l.qty_after}</b></span>
+      <span class="order__meta">${esc(l.reason)}${l.order_number ? " · " + esc(l.order_number) : ""} · ${when(l.created_at)}</span>
+    </li>`).join("") : `<li class="order__meta">No changes yet.</li>`;
+}
+
+async function reloadStock() {
+  stock = await api("/api/admin/inventory");
+  renderStock();
+  render(); // refresh "in stock" badges on orders
+}
+
+function showView(v) {
+  view = v;
+  document.querySelectorAll(".view-tab").forEach(b => b.classList.toggle("is-active", b.dataset.view === v));
+  $("#ordersView").hidden = v !== "orders";
+  $("#stockView").hidden = v !== "stock";
+}
+document.querySelector(".views").addEventListener("click", e => {
+  const b = e.target.closest("[data-view]");
+  if (b) showView(b.dataset.view);
+});
+
+// Stock form: same options as the shop, so counts match order items exactly
+$("#sfFlavor").innerHTML = Object.keys(FLAVORS).map(f => `<option>${esc(f)}</option>`).join("");
+$("#sfLevel").innerHTML = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 4 ? "selected" : ""}>${i + 1} / 10</option>`).join("");
+function syncStockForm() {
+  $("#sfLevelWrap").hidden = !SCALED_HEAT.includes($("#sfHeat").value);
+  const healthOk = FLAVORS[$("#sfFlavor").value];
+  $("#sfHealth").disabled = !healthOk;
+  if (!healthOk) $("#sfHealth").checked = false;
+  $("#sfHealthWrap").classList.toggle("is-off", !healthOk);
+}
+$("#sfFlavor").addEventListener("change", syncStockForm);
+$("#sfHeat").addEventListener("change", syncStockForm);
+syncStockForm();
+
+$("#stockForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const heat = f.get("heat");
+  const mods = [
+    SCALED_HEAT.includes(heat) ? `${heat} ${f.get("level")}/10` : heat,
+    f.get("health") ? HEALTH : "",
+  ].filter(Boolean).join(" · ");
+  try {
+    await api("/api/admin/inventory", {
+      method: "PUT",
+      body: JSON.stringify({ flavor: f.get("flavor"), size: f.get("size"), mods, qty: Number(f.get("qty")) }),
+    });
+    $("#sfMsg").textContent = "Saved ✓";
+    setTimeout(() => ($("#sfMsg").textContent = ""), 2000);
+    e.target.qty.value = "";
+    await reloadStock();
+  } catch (err) {
+    if (err.message !== "unauthorized") $("#sfMsg").textContent = "⚠️ " + err.message;
+  }
+});
+
+$("#stockList").addEventListener("click", async e => {
+  const row = e.target.closest(".stock-row");
+  if (!row) return;
+  const id = row.dataset.id;
+  try {
+    if (e.target.dataset.delta) {
+      await api(`/api/admin/inventory/${id}`, { method: "PATCH", body: JSON.stringify({ delta: Number(e.target.dataset.delta) }) });
+    } else if (e.target.matches("[data-remove]")) {
+      const name = row.querySelector(".stock-row__name").textContent;
+      if (!confirm(`Remove "${name}" from the stock list?`)) return;
+      await api(`/api/admin/inventory/${id}`, { method: "DELETE" });
+    } else return;
+    await reloadStock();
   } catch (err) {
     if (err.message !== "unauthorized") alert(err.message);
   }

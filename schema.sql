@@ -1,6 +1,6 @@
 -- GLOWZ Jerky orders database (Cloudflare D1 / SQLite)
 -- Apply with: npm run db:init:local  (or db:init:remote once deployed)
--- Existing databases: also run the files in migrations/ that came after they were created
+-- This file already includes migrations/0002. For a new database run it, then migrations/0003 onward.
 
 CREATE TABLE IF NOT EXISTS orders (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
