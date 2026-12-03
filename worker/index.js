@@ -17,9 +17,10 @@ const FLAVORS = {
 }; // value = reduced sodium / sugar option allowed
 const HEALTH = "Reduced Sodium + 50% Less Sugar";
 const HEAT = /^(Black Pepper|(Ghost Pepper|Carolina Reaper) (10|[1-9])\/10)$/;
+// Quantity discounts for everyone, in bag credits (Mega = 3). Highest tier first; one tier per order.
 const PROMOS = [
-  { min: 7, label: "Buy 7+ bags: $25 off", calc: () => 25 },
-  { min: 3, label: "Buy 3+ bags: 5% off",  calc: sub => sub * 0.05 },
+  { min: 7, label: "7+ bags: $25 off", calc: () => 25 },
+  { min: 3, label: "3–6 bags: 5% off", calc: sub => Math.round(sub * 5) / 100 },
 ];
 const MEMBERS_ENABLED = false; // member pricing is off until customer accounts exist (keep in sync with app.js)
 const FREE_DELIVERY_MIN = 4;
@@ -111,11 +112,9 @@ async function createOrder(request, env) {
   const subtotal = items.reduce((s, i) => s + i.price, 0);
   const credits = items.reduce((s, i) => s + SIZES[i.size].credits * i.qty, 0);
   const bags = items.reduce((s, i) => s + i.qty, 0);
-  const best = PROMOS.filter(p => credits >= p.min)
-    .map(p => ({ label: p.label, amount: p.calc(subtotal) }))
-    .sort((a, b) => b.amount - a.amount)[0];
-  const discount = member && best ? round2(best.amount) : 0;
-  const promo = discount ? best.label : null;
+  const tier = PROMOS.find(p => credits >= p.min);
+  const discount = tier ? round2(tier.calc(subtotal)) : 0;
+  const promo = tier ? tier.label : null;
 
   const tip = round2(Number(body.tip) || 0);
   if (tip < 0 || (tip > 0 && tip < 1) || tip > 10000) return bad("Tips must be $1 or more");

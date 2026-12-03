@@ -19,10 +19,11 @@ const FLAVORS = [
 
 const HEAT_LEVEL = { "": 0, "Black Pepper": 35, "Ghost Pepper": 75, "Carolina Reaper": 100 };
 
-// Member mix-and-match promos, counted in 4.5 oz bag credits
+// Mix-and-match quantity discounts for everyone, counted in 4.5 oz bag credits (a Mega bag = 3).
+// Highest tier first; an order gets exactly one tier (keep in sync with worker/index.js).
 const PROMOS = [
-  { min: 7, label: "Buy 7+ bags: $25 off", calc: sub => 25 },
-  { min: 3, label: "Buy 3+ bags: 5% off",  calc: sub => sub * 0.05 },
+  { min: 7, label: "7+ bags: $25 off",  calc: sub => 25 },
+  { min: 3, label: "3–6 bags: 5% off",  calc: sub => Math.round(sub * 5) / 100 },
 ];
 // Member pricing is off until customer accounts exist; set true and re-add #memberToggle to bring it back
 const MEMBERS_ENABLED = false;
@@ -161,12 +162,11 @@ function calc() {
   const bags = cart.reduce((s, i) => s + i.qty, 0);
   const largeSavings = cart.reduce((s, i) => s + (i.size === "large" ? 5 * i.qty : 0), 0);
 
-  // Best single eligible promo (no stacking)
-  const eligible = PROMOS.filter(p => credits >= p.min)
-    .map(p => ({ ...p, amount: p.calc(subtotal) }))
-    .sort((a, b) => b.amount - a.amount)[0];
+  // The one tier this order reaches (no stacking)
+  const tier = PROMOS.find(p => credits >= p.min);
+  const eligible = tier && { ...tier, amount: tier.calc(subtotal) };
   const member = MEMBERS_ENABLED && !!$("#memberToggle")?.checked;
-  const discount = member && eligible ? eligible.amount : 0;
+  const discount = eligible ? eligible.amount : 0;
 
   const ship = radio("ship");
   let shipLine = "Free", shipNote = "";
@@ -219,10 +219,8 @@ function renderCart() {
 
   let promoRow = "";
   if (t.discount) promoRow = `<div class="save"><span>${t.eligible.label}</span><span>−${money(t.discount)}</span></div>`;
-  else if (!MEMBERS_ENABLED) promoRow = "";
-  else if (!t.member && t.eligible) promoRow = `<span class="hint">👀 Members save ${money(t.eligible.amount)} on this order — join free!</span>`;
-  else if (t.credits < 3) promoRow = `<span class="hint">Add ${3 - t.credits} more bag${3 - t.credits > 1 ? "s" : ""} to unlock 5% off (members)</span>`;
-  else if (t.credits < 7) promoRow = `<span class="hint">${7 - t.credits} more bag${7 - t.credits > 1 ? "s" : ""} to unlock $25 off (members)</span>`;
+  else if (t.credits < 3) promoRow = `<span class="hint">Add ${3 - t.credits} more bag${3 - t.credits > 1 ? "s" : ""} to get 5% off</span>`;
+  if (t.discount && t.credits < 7) promoRow += `<span class="hint">${7 - t.credits} more bag${7 - t.credits > 1 ? "s" : ""} to get $25 off instead</span>`;
 
   $("#totals").innerHTML = `
     <div><span>Subtotal (${t.credits} bag credit${t.credits > 1 ? "s" : ""})</span><span>${money(t.subtotal)}</span></div>
@@ -322,7 +320,7 @@ $("#checkout").addEventListener("submit", async e => {
     t.ship !== "pickup" ? `Address: ${f.get("address")}` : "",
     "", ...lines, "",
     `Subtotal: ${money(t.subtotal)}`,
-    t.discount ? `Member discount: -${money(t.discount)}` : "",
+    t.discount ? `Discount (${t.eligible.label}): -${money(t.discount)}` : "",
     `${shipLabel}: ${t.shipLine}`,
     t.tip ? `Tip: ${money(t.tip)}` : "",
     `Total: ${money(t.total)}`,
