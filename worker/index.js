@@ -174,6 +174,16 @@ async function listInventory(env) {
   return json({ items: items.results.map(r => ({ ...r, label: stockLabel(r) })), log: log.results });
 }
 
+// Public "Available now" list: only products with bags on hand, nothing internal
+async function listPublicInventory(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT flavor, size, mods, qty FROM inventory WHERE qty > 0 ORDER BY flavor, size, mods"
+  ).all();
+  return new Response(JSON.stringify({ items: results.filter(r => r.flavor in FLAVORS && SIZES[r.size]) }), {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=30" },
+  });
+}
+
 // Set the count for a product (creates it if new)
 async function setInventory(request, env) {
   let body;
@@ -300,6 +310,7 @@ export default {
 
     try {
       if (pathname === "/api/orders" && method === "POST") return await createOrder(request, env);
+      if (pathname === "/api/inventory" && method === "GET") return await listPublicInventory(env);
 
       if (pathname.startsWith("/api/admin/")) {
         if (!(await isOwner(request, env))) return json({ error: "Unauthorized" }, 401);

@@ -27,9 +27,9 @@ const PROMOS = [
 const FREE_DELIVERY_MIN = 4;
 const FREE_SHIPPING_MIN = 8;
 
-// Ready-to-sell stock. Add entries like:
-// { flavor: "Teriyaki", size: "regular", mods: "", qty: 6 }
-const INVENTORY = [];
+// Ready-to-sell stock, loaded from the owner's Stock tab (see loadInventory)
+let INVENTORY = [];
+let inventoryLoaded = false;
 
 // ============ HELPERS ============
 const $ = (s, el = document) => el.querySelector(s);
@@ -233,7 +233,12 @@ function renderCart() {
 $("#cartList").addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.inc) cart[b.dataset.inc].qty++;
+  if (b.dataset.inc) {
+    const item = cart[b.dataset.inc];
+    const stock = item.ready && readyStockFor(item);
+    if (stock && item.qty >= stock.qty) return toast("That's all we've got ready right now!");
+    item.qty++;
+  }
   if (b.dataset.dec) { const i = cart[b.dataset.dec]; i.qty > 1 ? i.qty-- : cart.splice(b.dataset.dec, 1); }
   if (b.dataset.rm) cart.splice(b.dataset.rm, 1);
   renderCart();
@@ -341,7 +346,22 @@ function closeModal() { $("#modal").classList.remove("is-on"); $("#modal").setAt
 $("#modalClose").addEventListener("click", closeModal);
 
 // ============ AVAILABLE NOW ============
+async function loadInventory() {
+  try {
+    const res = await fetch("/api/inventory");
+    if (res.ok) INVENTORY = (await res.json()).items || [];
+  } catch {} // no backend (e.g. opened as a plain file): show the made-to-order message
+  inventoryLoaded = true;
+  renderStock();
+}
+
+const readyStockFor = item => INVENTORY.find(s => s.flavor === item.flavor && s.size === item.size && s.mods === item.mods);
+
 function renderStock() {
+  if (!inventoryLoaded) {
+    $("#stockGrid").innerHTML = `<div class="stock-empty"><p>Checking what's ready… 🔥</p></div>`;
+    return;
+  }
   if (!INVENTORY.length) {
     $("#stockGrid").innerHTML = `<div class="stock-empty">
       <b>Fresh out! 🔥</b>
@@ -354,8 +374,8 @@ function renderStock() {
     const out = s.qty <= 0;
     return `<article class="stock">
       <span class="stock__status ${out ? "stock__status--out" : ""}">${out ? "Sold out" : "✅ Ready now"}</span>
-      <h3>${s.flavor}</h3>
-      <p>${size.label} ${size.oz}${s.mods ? " · " + s.mods : ""} · ${money(size.price)}<br>${out ? "Order made-to-order instead" : `${s.qty} left`}</p>
+      <h3>${escapeHtml(s.flavor)}</h3>
+      <p>${size.label} ${size.oz}${s.mods ? " · " + escapeHtml(s.mods) : ""} · ${money(size.price)}<br>${out ? "Order made-to-order instead" : s.qty <= 3 ? `🔥 Only ${s.qty} left!` : `${s.qty} ready to go`}</p>
       <button class="btn btn--sm btn--lava" data-stock="${idx}" ${out ? "disabled" : ""}>Add to bag</button>
     </article>`;
   }).join("");
@@ -364,7 +384,7 @@ $("#stockGrid").addEventListener("click", e => {
   const b = e.target.closest("[data-stock]");
   if (!b) return;
   const s = INVENTORY[b.dataset.stock];
-  const inCart = cart.filter(c => c.ready && c.flavor === s.flavor && c.size === s.size && c.mods === s.mods).reduce((n, c) => n + c.qty, 0);
+  const inCart = cart.filter(c => c.ready && readyStockFor(c) === s).reduce((n, c) => n + c.qty, 0);
   if (inCart >= s.qty) return toast("That's all we've got ready right now!");
   addToCart({ flavor: s.flavor, size: s.size, mods: s.mods, qty: 1, ready: true });
 });
@@ -430,3 +450,4 @@ $$(".podium__card, .step, .deal, .story__photo, .gens li, .reward-card, .review-
 
 // ============ INIT ============
 renderFlavors(); updatePreview(); renderCart(); renderStock(); renderCalc(); renderBoard("annual");
+loadInventory();
