@@ -78,13 +78,17 @@ async function createOrder(request, env) {
   if (body.website) return json({ ok: true }); // honeypot: bots fill hidden fields
 
   const name = str(body.name, 100);
-  const contact = str(body.contact, 150);
+  const email = str(body.email, 150).toLowerCase();
+  const phone = str(body.phone, 25);
   const address = str(body.address, 300);
   const fulfillment = body.fulfillment;
   const payment = body.payment;
   const member = body.member === true;
 
-  if (!name || !contact) return bad("Name and contact are required");
+  if (!name) return bad("Name is required");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad("Please enter a valid email");
+  const digits = phone.replace(/\D/g, "");
+  if (!/^[0-9+().\s-]+$/.test(phone) || digits.length < 7 || digits.length > 15) return bad("Please enter a valid phone number");
   if (!["pickup", "delivery", "shipping"].includes(fulfillment)) return bad("Invalid fulfillment");
   if (fulfillment !== "pickup" && !address) return bad("Address is required for delivery or shipping");
   if (!PAYMENTS.includes(payment)) return bad("Invalid payment method");
@@ -123,10 +127,10 @@ async function createOrder(request, env) {
     const number = orderNumber();
     try {
       await env.DB.prepare(
-        `INSERT INTO orders (order_number, customer_name, contact, address, fulfillment, payment, member,
+        `INSERT INTO orders (order_number, customer_name, contact, email, phone, address, fulfillment, payment, member,
            items, bags, bag_credits, subtotal, discount, promo, tip, total, shipping_note)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`
-      ).bind(number, name, contact, address || null, fulfillment, payment, member ? 1 : 0,
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)`
+      ).bind(number, name, `${phone} · ${email}`, email, phone, address || null, fulfillment, payment, member ? 1 : 0,
         JSON.stringify(items), bags, credits, subtotal, discount, promo, tip, total, shippingNote).run();
       return json({ ok: true, orderNumber: number, subtotal, discount, promo, tip, total, shippingNote }, 201);
     } catch (err) {

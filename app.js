@@ -269,7 +269,7 @@ async function saveOrder(f, t) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        name: f.get("name"), contact: f.get("contact"), address: f.get("address"),
+        name: f.get("name"), email: f.get("email"), phone: f.get("phone"), address: f.get("address"),
         fulfillment: t.ship, payment: f.get("pay"), member: t.member, tip: t.tip,
         website: f.get("website"),
         items: cart.map(({ flavor, size, mods, qty, ready }) => ({ flavor, size, mods, qty, ready })),
@@ -310,7 +310,7 @@ $("#checkout").addEventListener("submit", async e => {
   const shipLabel = { pickup: "Pickup", delivery: "Oʻahu delivery", shipping: "USA shipping" }[t.ship];
 
   const body = [
-    `Order ${num}`, `Name: ${f.get("name")}`, `Contact: ${f.get("contact")}`,
+    `Order ${num}`, `Name: ${f.get("name")}`, `Email: ${f.get("email")}`, `Phone: ${f.get("phone")}`,
     t.ship !== "pickup" ? `Address: ${f.get("address")}` : "",
     "", ...lines, "",
     `Subtotal: ${money(t.subtotal)}`,

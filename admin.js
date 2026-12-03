@@ -70,7 +70,10 @@ function render() {
       <ul>${o.items.map(i => `<li><b>${i.qty} ×</b> ${esc(i.flavor)} — ${esc(i.sizeLabel)}${i.mods ? " · " + esc(i.mods) : ""}${i.ready ? " · ✅ ready stock" : ""}</li>`).join("")}</ul>
       <div class="order__grid">
         <div><span>Customer:</span> ${esc(o.customer_name)}${o.member ? " ⭐ member" : ""}</div>
-        <div><span>Contact:</span> ${esc(o.contact)}</div>
+        ${o.email || o.phone ? `
+        <div><span>Email:</span> ${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : "—"}</div>
+        <div><span>Phone:</span> ${o.phone ? `<a href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a> · <a href="sms:${esc(o.phone.replace(/[^\d+]/g, ""))}">text</a>` : "—"}</div>` : `
+        <div><span>Contact:</span> ${esc(o.contact)}</div>`}
         <div><span>Fulfillment:</span> ${SHIP[o.fulfillment] || esc(o.fulfillment)}${o.shipping_note && o.shipping_note !== "Free" ? ` (${esc(o.shipping_note)})` : ""}</div>
         <div><span>Pays with:</span> ${esc(o.payment)}</div>
         ${o.address ? `<div style="grid-column:1/-1"><span>Address:</span> ${esc(o.address)}</div>` : ""}

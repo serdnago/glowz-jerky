@@ -1,5 +1,6 @@
 -- GLOWZ Jerky orders database (Cloudflare D1 / SQLite)
 -- Apply with: npm run db:init:local  (or db:init:remote once deployed)
+-- Existing databases: also run the files in migrations/ that came after they were created
 
 CREATE TABLE IF NOT EXISTS orders (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -10,7 +11,9 @@ CREATE TABLE IF NOT EXISTS orders (
                 CHECK (status IN ('New', 'Preparing', 'Ready', 'Completed', 'Canceled')),
 
   customer_name TEXT    NOT NULL,
-  contact       TEXT    NOT NULL,
+  contact       TEXT    NOT NULL,          -- "phone · email" (kept for older rows)
+  email         TEXT,
+  phone         TEXT,
   address       TEXT,
   fulfillment   TEXT    NOT NULL CHECK (fulfillment IN ('pickup', 'delivery', 'shipping')),
   payment       TEXT    NOT NULL,

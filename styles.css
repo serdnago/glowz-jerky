@@ -527,7 +527,7 @@ input, select, textarea { font: inherit; }
 .tip-custom span { font-weight: 700; font-size: 1.1rem; color: var(--lava); }
 .tip-custom input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 12px 12px 12px 0; color: var(--ink); }
 .tip-custom input:focus { outline: none; }
-input[type=text], input[type=email], select, textarea {
+input[type=text], input[type=email], input[type=tel], select, textarea {
   width: 100%; padding: 13px 15px; border-radius: 12px;
   border: 2px solid var(--kraft); background: var(--cream); color: var(--ink);
   transition: border-color .15s;
