@@ -290,8 +290,22 @@ async function saveOrder(f, t) {
   return null;
 }
 
+// Name, email and phone are required: catch blanks made of spaces and phones without enough digits
+// (the server checks the same things; this just tells the customer right at the field)
+const CONTACT_RULES = [
+  ["name",  v => v.trim().length > 0, "Please enter your name"],
+  ["email", v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()), "Please enter a valid email, e.g. you@example.com"],
+  ["phone", v => { const d = v.replace(/\D/g, ""); return d.length >= 7 && d.length <= 15; }, "Please enter a phone number, e.g. 808-555-1234"],
+];
+function checkContact(form) {
+  for (const [field, ok, msg] of CONTACT_RULES) form[field].setCustomValidity(ok(form[field].value) ? "" : msg);
+  return form.reportValidity();
+}
+CONTACT_RULES.forEach(([field]) => $("#checkout")[field].addEventListener("input", e => e.target.setCustomValidity("")));
+
 $("#checkout").addEventListener("submit", async e => {
   e.preventDefault();
+  if (!checkContact(e.target)) return;
   const f = new FormData(e.target);
   const t = calc();
   const btn = $("#placeOrderBtn");
