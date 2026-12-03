@@ -45,6 +45,19 @@
     .stock-log .chg.down { color: var(--hibiscus); }
     .in-stock { display: inline-block; margin-left: 6px; font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #e3f4e8; color: var(--leaf); }
     .in-stock.none { background: var(--kraft); color: var(--muted); }
+    .promo-rows { display: grid; gap: 10px; width: 100%; }
+    .promo-row { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)) auto; gap: 10px; align-items: end; }
+    .promo-row .rm { border: 2px solid var(--kraft-2); background: transparent; color: var(--hibiscus); border-radius: 10px; height: 42px; padding: 0 12px; font-weight: 700; }
+    .promo-preview { width: 100%; background: var(--cream); border-radius: 12px; padding: 12px 14px; font-size: .95rem; }
+    .promo-preview table { border-collapse: collapse; margin-top: 6px; }
+    .promo-preview td { padding: 3px 14px 3px 0; }
+    .promo-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .credit-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; margin-bottom: 24px; font-size: .92rem; }
+    .credit-table th, .credit-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--kraft); }
+    .credit-table th { background: var(--char); color: var(--cream); font-weight: 700; }
+    .credit-table td.amt { font-weight: 700; color: var(--leaf); }
+    .stock-form input[type=text], .stock-form input[type=email], .stock-form input[type=tel] { font: inherit; font-weight: 400; border: 2px solid var(--kraft); border-radius: 10px; padding: 9px 10px; background: var(--cream); width: 100%; }
+    @media (max-width: 600px) { .promo-row { grid-template-columns: 1fr 1fr; } .credit-table { display: block; overflow-x: auto; } }
     .admin-toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 160%); z-index: 50; max-width: calc(100% - 32px); background: var(--char); color: var(--cream); padding: 12px 20px; border-radius: 16px; font-weight: 700; box-shadow: var(--shadow); transition: transform .3s; }
     .admin-toast.is-on { transform: translate(-50%, 0); }
     .btn--dark { background: var(--char); color: var(--cream); }
@@ -105,6 +118,7 @@
     <nav class="views" role="tablist">
       <button class="view-tab is-active" data-view="orders" role="tab">🧾 Orders</button>
       <button class="view-tab" data-view="stock" role="tab">📦 Stock</button>
+      <button class="view-tab" data-view="promos" role="tab">🎁 Promos</button>
     </nav>
     <span class="spacer"></span>
     <span class="order__meta" id="updated"></span>
@@ -153,9 +167,45 @@
     <h2 class="stock-h">Recent changes</h2>
     <ul class="stock-log" id="stockLog"></ul>
   </section>
+
+  <section id="promoView" hidden>
+    <form class="stock-form" id="promoForm">
+      <h2>Promotions</h2>
+      <p class="order__meta">Customers earn <b>store credit toward their next order</b>. Bags are counted in 4.5 oz bags (a Mega = 3). Promotions stack: as many groups of the biggest promotion as fit, then the bags left over get the best smaller one they reach. Credit is added to the customer's balance when you mark the order <b>Completed</b>, and comes off their next order automatically.</p>
+      <div class="promo-rows" id="promoRows"></div>
+      <div class="promo-btns">
+        <button class="btn btn--sm btn--dark" type="button" id="promoAdd">+ Add a promotion</button>
+        <button class="btn btn--lava" type="submit">Save promotions</button>
+        <span class="order__meta" id="promoMsg"></span>
+      </div>
+      <div class="promo-preview" id="promoPreview"></div>
+    </form>
+
+    <h2 class="stock-h">Customer credit</h2>
+    <table class="credit-table">
+      <thead><tr><th>Customer</th><th>Phone</th><th>Balance</th><th>Last change</th></tr></thead>
+      <tbody id="creditList"></tbody>
+    </table>
+
+    <form class="stock-form" id="creditForm">
+      <h2>Adjust a customer's credit</h2>
+      <p class="order__meta">Use the same email and phone they order with. Enter 10 to add $10, or -10 to take $10 away.</p>
+      <div class="stock-form__grid">
+        <label>Email <input type="email" name="email" required></label>
+        <label>Phone <input type="tel" name="phone" required></label>
+        <label>Amount ($) <input type="number" name="amount" step="0.01" required></label>
+        <label>Note <input type="text" name="note" maxlength="200" placeholder="e.g. Apology credit"></label>
+      </div>
+      <button class="btn btn--lava" type="submit">Save credit</button>
+      <span class="order__meta" id="creditMsg"></span>
+    </form>
+
+    <h2 class="stock-h">Recent credit changes</h2>
+    <ul class="stock-log" id="creditLog"></ul>
+  </section>
 </main>
 <div class="admin-toast" id="adminToast" role="status"></div>
 
-<script src="admin.js?v=20261203f"></script>
+<script src="admin.js?v=20261203g"></script>
 </body>
 </html>

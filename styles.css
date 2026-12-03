@@ -431,7 +431,8 @@ input, select, textarea { font: inherit; }
 .stock-empty p { color: var(--muted); margin: 0 0 18px; }
 
 /* ============ DEALS ============ */
-.deals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; text-align: center; }
+.deals { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; text-align: center; }
+.deals__note { grid-column: 1 / -1; margin: 6px auto 0; max-width: 680px; font-size: .95rem; font-weight: 500; }
 .deal__big { font-family: var(--display); font-size: 3.4rem; line-height: 1; text-shadow: 3px 3px 0 rgba(27,15,10,.25); }
 .deal__big small { display: block; font-size: 1.1rem; letter-spacing: 3px; margin-top: 4px; }
 .deal p { margin: 10px 0 0; font-size: .95rem; }

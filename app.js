@@ -19,12 +19,13 @@ const FLAVORS = [
 
 const HEAT_LEVEL = { "": 0, "Black Pepper": 35, "Ghost Pepper": 75, "Carolina Reaper": 100 };
 
-// Mix-and-match quantity discounts for everyone, counted in 4.5 oz bag credits (a Mega bag = 3).
-// Highest tier first; an order gets exactly one tier (keep in sync with worker/index.js).
-const PROMOS = [
-  { min: 7, label: "7+ bags: $25 off",  calc: sub => 25 },
-  { min: 3, label: "3–6 bags: 5% off",  calc: sub => Math.round(sub * 5) / 100 },
+// Promotions: store credit toward the customer's NEXT order, counted in 4.5 oz bag credits (a Mega bag = 3).
+// The owner edits these in the admin Promos tab; loadPromos() fetches them. These are only the fallback.
+let PROMOS = [
+  { min: 7, type: "amount", value: 25 },
+  { min: 3, type: "percent", value: 5 },
 ];
+let customerCredit = 0; // balance for the email + phone typed at checkout (see lookupCredit)
 // Member pricing is off until customer accounts exist; set true and re-add #memberToggle to bring it back
 const MEMBERS_ENABLED = false;
 const FREE_DELIVERY_MIN = 4;
@@ -40,6 +41,96 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const money = n => "$" + (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, "");
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const radio = name => $(`input[name="${name}"]:checked`)?.value ?? "";
+const round2 = n => Math.round(n * 100) / 100;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// ============ PROMOTIONS (promoCredit kept in sync with worker/index.js) ============
+const rewardLabel = t => (t.type === "percent" ? `${t.value}%` : `$${t.value}`);
+// Stacking: as many top-tier groups as fit, then the leftover bags form one group at the best lower
+// tier they reach. 12 bags with 7 → $25 and 3 → 5%: 7 bags ($25) + 5 bags (5% of those 5) = $31.25.
+function promoCredit(tiers, credits, subtotal) {
+  const sorted = [...tiers].sort((a, b) => b.min - a.min);
+  const groups = [];
+  if (!sorted.length || credits <= 0) return { total: 0, groups };
+  const perCredit = subtotal / credits;
+  const add = (t, bags) => groups.push({
+    bags, label: rewardLabel(t),
+    amount: t.type === "percent" ? round2(perCredit * bags * t.value / 100) : t.value,
+  });
+  let left = credits;
+  const top = sorted[0];
+  while (left >= top.min) { add(top, top.min); left -= top.min; }
+  const rest = sorted.find(t => left >= t.min);
+  if (rest) add(rest, left);
+  return { total: round2(groups.reduce((s, g) => s + g.amount, 0)), groups };
+}
+const groupText = g => g.label.endsWith("%") ? `${g.label} back on ${plural(g.bags, "bag")}` : `${g.label} for ${plural(g.bags, "bag")}`;
+
+// Fewest extra regular bags that reach a new promotion level, and what the credit would be then
+function nextPromo(credits, subtotal) {
+  const sig = c => c.groups.map(g => g.label).join();
+  const now = promoCredit(PROMOS, credits, subtotal);
+  const top = Math.max(0, ...PROMOS.map(t => t.min));
+  for (let k = 1; k <= top; k++) {
+    const then = promoCredit(PROMOS, credits + k, subtotal + k * SIZES.regular.price);
+    if (sig(then) !== sig(now) && then.total > now.total) return { k, total: then.total };
+  }
+  return null;
+}
+
+async function loadPromos() {
+  try {
+    const res = await fetch("/api/promos", { cache: "no-store" });
+    if (res.ok) PROMOS = (await res.json()).tiers || PROMOS;
+  } catch {} // no backend: keep the built-in offer
+  renderOffers();
+  renderCart();
+}
+
+// Announcement bar, deals strip and the stacking example all come from PROMOS
+function renderOffers() {
+  const sorted = [...PROMOS].sort((a, b) => b.min - a.min);
+  const range = (t, i) => i === 0 ? `Every ${t.min} bags`
+    : sorted[i - 1].min - 1 > t.min ? `${t.min}–${sorted[i - 1].min - 1} bags` : plural(t.min, "bag");
+  const earn = t => t.type === "percent" ? `${t.value}% back` : `$${t.value} credit`;
+  $$(".promo-text").forEach(el => {
+    el.hidden = !sorted.length;
+    el.textContent = `🎁 ${sorted.map((t, i) => `${range(t, i)}: ${earn(t)}`).join(" · ")} · credit stacks toward your next order`;
+  });
+  const old = $$("[data-promo-deal]");
+  const strip = $(".deals");
+  const anchor = strip.querySelector(".deal:not([data-promo-deal])");
+  old.forEach(d => strip.removeChild(d));
+  sorted.forEach((t, i) => {
+    const d = document.createElement("div");
+    d.className = "deal";
+    d.dataset.promoDeal = "";
+    d.innerHTML = `<div class="deal__big">${t.type === "percent" ? `${t.value}%<small>BACK</small>` : `$${t.value}<small>CREDIT</small>`}</div>
+      <p><b>${range(t, i)}</b><br>${i === 0 ? "Toward your next order" : "Mix &amp; match flavors"}</p>`;
+    strip.insertBefore(d, anchor);
+  });
+  const note = $("#promoNote");
+  if (!sorted.length) { note.hidden = true; return; }
+  const top = sorted[0], low = sorted[1];
+  const n = top.min + (low ? Math.min(top.min - 1, low.min + 2) : top.min);
+  const ex = promoCredit(PROMOS, n, n * SIZES.regular.price);
+  note.hidden = false;
+  note.textContent = `🎁 Credit stacks: ${n} bags earn ${money(ex.total)} toward your next order (${ex.groups.map(groupText).join(" + ")}). It's saved to your email & phone once your order is complete.`;
+}
+
+// Existing credit for the email + phone at checkout (both must match what they ordered with before)
+async function lookupCredit() {
+  const f = $("#checkout");
+  const email = f.email.value.trim(), phone = f.phone.value;
+  let balance = 0;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && phone.replace(/\D/g, "").length >= 7) {
+    try {
+      const res = await fetch("/api/credit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, phone }) });
+      if (res.ok) balance = Number((await res.json()).balance) || 0;
+    } catch {}
+  }
+  if (balance !== customerCredit) { customerCredit = balance; renderCart(); }
+}
 
 function toast(msg) {
   const t = $("#toast");
@@ -162,11 +253,10 @@ function calc() {
   const bags = cart.reduce((s, i) => s + i.qty, 0);
   const largeSavings = cart.reduce((s, i) => s + (i.size === "large" ? 5 * i.qty : 0), 0);
 
-  // The one tier this order reaches (no stacking)
-  const tier = PROMOS.find(p => credits >= p.min);
-  const eligible = tier && { ...tier, amount: tier.calc(subtotal) };
+  // Credit this order earns for next time (stacked), and credit they already have that comes off now
+  const earned = promoCredit(PROMOS, credits, subtotal);
   const member = MEMBERS_ENABLED && !!$("#memberToggle")?.checked;
-  const discount = eligible ? eligible.amount : 0;
+  const creditUsed = Math.min(customerCredit, subtotal);
 
   const ship = radio("ship");
   let shipLine = "Free", shipNote = "";
@@ -183,8 +273,8 @@ function calc() {
   const tip = radio("tip") === "custom"
     ? Math.max(0, Math.round(Number($("#tipCustom").value) * 100) / 100 || 0)
     : Number(radio("tip"));
-  const total = subtotal - discount + tip;
-  return { subtotal, credits, bags, largeSavings, eligible, member, discount, ship, shipLine, shipNote, tip, total };
+  const total = round2(subtotal - creditUsed + tip);
+  return { subtotal, credits, bags, largeSavings, earned, member, creditUsed, ship, shipLine, shipNote, tip, total };
 }
 
 function renderCart() {
@@ -217,18 +307,21 @@ function renderCart() {
   $("#tipCustomWrap").hidden = !customTip;
   $("#tipCustom").required = customTip;
 
-  let promoRow = "";
-  if (t.discount) promoRow = `<div class="save"><span>${t.eligible.label}</span><span>−${money(t.discount)}</span></div>`;
-  else if (t.credits < 3) promoRow = `<span class="hint">Add ${3 - t.credits} more bag${3 - t.credits > 1 ? "s" : ""} to get 5% off</span>`;
-  if (t.discount && t.credits < 7) promoRow += `<span class="hint">${7 - t.credits} more bag${7 - t.credits > 1 ? "s" : ""} to get $25 off instead</span>`;
+  const creditRow = t.creditUsed ? `<div class="save"><span>Your GLOWZ credit 🎁</span><span>−${money(t.creditUsed)}</span></div>` : "";
+  const next = nextPromo(t.credits, t.subtotal);
+  let earnRow = t.earned.total
+    ? `<div class="save"><span>🎁 Credit you'll earn for next time<br><small>${t.earned.groups.map(groupText).join(" + ")}</small></span><span>${money(t.earned.total)}</span></div>`
+    : "";
+  if (next) earnRow += `<span class="hint">Add ${plural(next.k, "more bag")} to earn ${money(next.total)} credit${t.earned.total ? " instead" : ""}</span>`;
 
   $("#totals").innerHTML = `
     <div><span>Subtotal (${t.credits} bag credit${t.credits > 1 ? "s" : ""})</span><span>${money(t.subtotal)}</span></div>
     ${t.largeSavings ? `<div class="save"><span>Mega-bag savings included</span><span>${money(t.largeSavings)}</span></div>` : ""}
-    ${promoRow}
+    ${creditRow}
     <div><span>${{ pickup: "Pickup", delivery: "Oʻahu delivery", shipping: "USA shipping" }[t.ship]}</span><span>${t.shipLine}</span></div>
     ${t.tip ? `<div><span>Tip — mahalo! 💛</span><span>${money(t.tip)}</span></div>` : ""}
-    <div class="grand"><span>Total</span><span>${money(t.total)}</span></div>`;
+    <div class="grand"><span>Total</span><span>${money(t.total)}</span></div>
+    ${earnRow}`;
 }
 
 $("#cartList").addEventListener("click", e => {
@@ -249,6 +342,10 @@ $("#checkout").addEventListener("change", e => {
   if (e.target.name === "tip" && e.target.value === "custom") $("#tipCustom").focus();
 });
 $("#tipCustom").addEventListener("input", renderCart);
+["email", "phone"].forEach(n => $("#checkout")[n].addEventListener("input", () => {
+  clearTimeout(lookupCredit._t);
+  lookupCredit._t = setTimeout(lookupCredit, 500);
+}));
 
 function openDrawer(on) {
   $("#drawer").classList.toggle("is-on", on);
@@ -325,7 +422,8 @@ $("#checkout").addEventListener("submit", async e => {
 
   // If the server is unreachable, fall back to a local number and ask them to email it
   const num = saved?.orderNumber || orderNumber();
-  if (saved) Object.assign(t, { discount: saved.discount, tip: saved.tip, total: saved.total });
+  if (saved) Object.assign(t, { creditUsed: saved.creditUsed, tip: saved.tip, total: saved.total,
+    earned: { total: saved.creditEarned, groups: saved.creditGroups || [] } });
   const lines = cart.map(i => `${i.qty} × ${i.flavor} (${SIZES[i.size].label} ${SIZES[i.size].oz}${i.mods ? ", " + i.mods : ""})`);
   const shipLabel = { pickup: "Pickup", delivery: "Oʻahu delivery", shipping: "USA shipping" }[t.ship];
 
@@ -334,17 +432,18 @@ $("#checkout").addEventListener("submit", async e => {
     t.ship !== "pickup" ? `Address: ${f.get("address")}` : "",
     "", ...lines, "",
     `Subtotal: ${money(t.subtotal)}`,
-    t.discount ? `Discount (${t.eligible.label}): -${money(t.discount)}` : "",
+    t.creditUsed ? `GLOWZ credit used: -${money(t.creditUsed)}` : "",
     `${shipLabel}: ${t.shipLine}`,
     t.tip ? `Tip: ${money(t.tip)}` : "",
     `Total: ${money(t.total)}`,
     `Payment: ${f.get("pay")} on ${t.ship === "pickup" ? "pickup" : "delivery"}`,
+    t.earned.total ? `Credit earned for next order: ${money(t.earned.total)} (${t.earned.groups.map(groupText).join(" + ")})` : "",
   ].filter(l => l !== "").join("\n");
 
   const mailto = `mailto:${EMAIL}?subject=${encodeURIComponent("GLOWZ order " + num)}&body=${encodeURIComponent(body)}`;
   $("#modalTitle").textContent = saved ? "Mahalo! Order received." : "Almost done — send it to us!";
   $("#modalNote").textContent = saved
-    ? "We'll reach out to confirm. Made-to-order jerky is ready in about 1–2 weeks."
+    ? `We'll reach out to confirm. Made-to-order jerky is ready in about 1–2 weeks.${t.earned.total ? ` 🎁 You'll get ${money(t.earned.total)} in GLOWZ credit once it's complete — it comes off your next order when you use the same email and phone.` : ""}`
     : "We couldn't reach our order system just now. Tap the email link above so we get your order.";
   $("#orderNum").textContent = num;
   $("#orderSummary").innerHTML = `
@@ -355,7 +454,7 @@ $("#checkout").addEventListener("submit", async e => {
   $("#modal").classList.add("is-on");
   $("#modal").setAttribute("aria-hidden", "false");
 
-  cart.length = 0; e.target.reset(); renderCart();
+  cart.length = 0; e.target.reset(); customerCredit = 0; renderCart();
 });
 function closeModal() { $("#modal").classList.remove("is-on"); $("#modal").setAttribute("aria-hidden", "true"); }
 $("#modalClose").addEventListener("click", closeModal);
@@ -439,5 +538,5 @@ $$(".podium__card, .step, .deal, .story__photo, .gens li, .review-form, .contact
   .forEach(el => { el.classList.add("reveal"); io.observe(el); });
 
 // ============ INIT ============
-renderFlavors(); updatePreview(); renderCart(); renderStock();
-loadInventory();
+renderFlavors(); updatePreview(); renderOffers(); renderCart(); renderStock();
+loadInventory(); loadPromos();
