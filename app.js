@@ -1,5 +1,5 @@
 // ============ CONFIG (owner-editable) ============
-const EMAIL = "glowm6@proton.me";
+const EMAIL = "orders@glowzjerky.com";
 
 const SIZES = {
   regular: { label: "Regular", oz: "4.5 oz", price: 25, credits: 1 },
