@@ -24,8 +24,8 @@ const HEAT = /^(Black Pepper|(Ghost Pepper|Carolina Reaper) (10|[1-9])\/10)$/;
 // Promotions: store credit toward the customer's next order, counted in bag credits (Mega = 3).
 // The owner edits the tiers in the admin Promotions tab (settings table, key "promos"); these are the defaults.
 const DEFAULT_PROMOS = [
-  { min: 7, type: "amount", value: 25 },
-  { min: 3, type: "percent", value: 5 },
+  { min: 8, type: "amount", value: 25 },
+  { min: 4, type: "amount", value: 10 },
 ];
 const MEMBERS_ENABLED = false; // member pricing is off until customer accounts exist (keep in sync with app.js)
 const FREE_DELIVERY_MIN = 4;
@@ -48,7 +48,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const rewardLabel = t => (t.type === "percent" ? `${t.value}%` : `$${t.value}`);
 
 // Stacking: fill as many top-tier groups as fit, then the bags left over form one group at the
-// best lower tier they reach. 12 bags with 7 → $25 and 3 → 5%: 7 bags ($25) + 5 bags (5% of those 5).
+// best lower tier they reach. 12 bags with 8 → $25 and 4 → $10: 8 bags ($25) + 4 bags ($10) = $35.
 // Percent rewards are taken on that group's share of the subtotal.
 function promoCredit(tiers, credits, subtotal) {
   const sorted = [...tiers].sort((a, b) => b.min - a.min);

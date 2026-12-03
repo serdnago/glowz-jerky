@@ -22,8 +22,8 @@ const HEAT_LEVEL = { "": 0, "Black Pepper": 35, "Ghost Pepper": 75, "Carolina Re
 // Promotions: store credit toward the customer's NEXT order, counted in 4.5 oz bag credits (a Mega bag = 3).
 // The owner edits these in the admin Promos tab; loadPromos() fetches them. These are only the fallback.
 let PROMOS = [
-  { min: 7, type: "amount", value: 25 },
-  { min: 3, type: "percent", value: 5 },
+  { min: 8, type: "amount", value: 25 },
+  { min: 4, type: "amount", value: 10 },
 ];
 let customerCredit = 0; // balance for the email + phone typed at checkout (see lookupCredit)
 // Member pricing is off until customer accounts exist; set true and re-add #memberToggle to bring it back
@@ -47,7 +47,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // ============ PROMOTIONS (promoCredit kept in sync with worker/index.js) ============
 const rewardLabel = t => (t.type === "percent" ? `${t.value}%` : `$${t.value}`);
 // Stacking: as many top-tier groups as fit, then the leftover bags form one group at the best lower
-// tier they reach. 12 bags with 7 → $25 and 3 → 5%: 7 bags ($25) + 5 bags (5% of those 5) = $31.25.
+// tier they reach. 12 bags with 8 → $25 and 4 → $10: 8 bags ($25) + 4 bags ($10) = $35.
 function promoCredit(tiers, credits, subtotal) {
   const sorted = [...tiers].sort((a, b) => b.min - a.min);
   const groups = [];
@@ -112,7 +112,7 @@ function renderOffers() {
   const note = $("#promoNote");
   if (!sorted.length) { note.hidden = true; return; }
   const top = sorted[0], low = sorted[1];
-  const n = top.min + (low ? Math.min(top.min - 1, low.min + 2) : top.min);
+  const n = top.min + (low ? low.min : top.min);
   const ex = promoCredit(PROMOS, n, n * SIZES.regular.price);
   note.hidden = false;
   note.textContent = `🎁 Credit stacks: ${n} bags earn ${money(ex.total)} toward your next order (${ex.groups.map(groupText).join(" + ")}). It's saved to your email & phone once your order is complete.`;
