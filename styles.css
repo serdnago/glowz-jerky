@@ -34,6 +34,7 @@ body {
   overflow-x: hidden;
 }
 img { max-width: 100%; display: block; }
+[hidden] { display: none !important; }
 a { color: inherit; }
 button { font: inherit; cursor: pointer; }
 input, select, textarea { font: inherit; }

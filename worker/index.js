@@ -21,6 +21,7 @@ const PROMOS = [
   { min: 7, label: "Buy 7+ bags: $25 off", calc: () => 25 },
   { min: 3, label: "Buy 3+ bags: 5% off",  calc: sub => sub * 0.05 },
 ];
+const MEMBERS_ENABLED = false; // member pricing is off until customer accounts exist (keep in sync with app.js)
 const FREE_DELIVERY_MIN = 4;
 const FREE_SHIPPING_MIN = 8;
 const PAYMENTS = ["Cash", "Venmo", "Cash App", "Apple Pay"];
@@ -85,7 +86,7 @@ async function createOrder(request, env) {
   const address = str(body.address, 300);
   const fulfillment = body.fulfillment;
   const payment = body.payment;
-  const member = body.member === true;
+  const member = MEMBERS_ENABLED && body.member === true;
 
   if (!name) return bad("Name is required");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad("Please enter a valid email");

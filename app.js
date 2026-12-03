@@ -24,6 +24,8 @@ const PROMOS = [
   { min: 7, label: "Buy 7+ bags: $25 off", calc: sub => 25 },
   { min: 3, label: "Buy 3+ bags: 5% off",  calc: sub => sub * 0.05 },
 ];
+// Member pricing is off until customer accounts exist; set true and re-add #memberToggle to bring it back
+const MEMBERS_ENABLED = false;
 const FREE_DELIVERY_MIN = 4;
 const FREE_SHIPPING_MIN = 8;
 
@@ -163,7 +165,7 @@ function calc() {
   const eligible = PROMOS.filter(p => credits >= p.min)
     .map(p => ({ ...p, amount: p.calc(subtotal) }))
     .sort((a, b) => b.amount - a.amount)[0];
-  const member = $("#memberToggle").checked;
+  const member = MEMBERS_ENABLED && !!$("#memberToggle")?.checked;
   const discount = member && eligible ? eligible.amount : 0;
 
   const ship = radio("ship");
@@ -217,6 +219,7 @@ function renderCart() {
 
   let promoRow = "";
   if (t.discount) promoRow = `<div class="save"><span>${t.eligible.label}</span><span>−${money(t.discount)}</span></div>`;
+  else if (!MEMBERS_ENABLED) promoRow = "";
   else if (!t.member && t.eligible) promoRow = `<span class="hint">👀 Members save ${money(t.eligible.amount)} on this order — join free!</span>`;
   else if (t.credits < 3) promoRow = `<span class="hint">Add ${3 - t.credits} more bag${3 - t.credits > 1 ? "s" : ""} to unlock 5% off (members)</span>`;
   else if (t.credits < 7) promoRow = `<span class="hint">${7 - t.credits} more bag${7 - t.credits > 1 ? "s" : ""} to unlock $25 off (members)</span>`;
