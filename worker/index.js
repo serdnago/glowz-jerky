@@ -1,0 +1,188 @@
+// GLOWZ Jerky API — Cloudflare Worker + D1
+//   POST  /api/orders                      customers submit an order
+//   GET   /api/admin/orders?status=New     owner lists orders   (Bearer ADMIN_PASSWORD)
+//   PATCH /api/admin/orders/:orderNumber   owner updates status / notes
+// Everything else is served from the static site (see wrangler.toml [assets]).
+
+// ============ PRICING (keep in sync with app.js) ============
+const SIZES = {
+  regular: { label: "Regular", price: 25, credits: 1 },
+  large:   { label: "Mega",    price: 70, credits: 3 },
+};
+const FLAVORS = {
+  "Korean BBQ": false, "Kiawe Smoke": true, "Teriyaki": true, "Original": true,
+  "Hickory Smoke": true, "Char Siu": false, "Old Fashion": true, "Mystery Bag": false,
+}; // value = reduced sodium / sugar option allowed
+const HEALTH = "Reduced Sodium + 50% Less Sugar";
+const HEAT = /^(Black Pepper|(Ghost Pepper|Carolina Reaper) (10|[1-9])\/10)$/;
+const PROMOS = [
+  { min: 7, label: "Buy 7+ bags: $25 off", calc: () => 25 },
+  { min: 3, label: "Buy 3+ bags: 5% off",  calc: sub => sub * 0.05 },
+];
+const FREE_DELIVERY_MIN = 4;
+const FREE_SHIPPING_MIN = 8;
+const PAYMENTS = ["Cash", "Venmo", "Cash App", "Apple Pay"];
+const STATUSES = ["New", "Preparing", "Ready", "Completed", "Canceled"];
+
+// ============ HELPERS ============
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+const bad = msg => json({ error: msg }, 400);
+const round2 = n => Math.round(n * 100) / 100;
+const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+function validMods(flavor, mods) {
+  if (!mods) return true;
+  const parts = mods.split(" · ");
+  if (parts.length > 2) return false;
+  let heat = 0, health = 0;
+  for (const p of parts) {
+    if (p === HEALTH && FLAVORS[flavor]) health++;
+    else if (HEAT.test(p)) heat++;
+    else return false;
+  }
+  return heat <= 1 && health <= 1;
+}
+
+function hawaiiDate() {
+  const d = new Date(Date.now() - 10 * 3600 * 1000); // HST, no DST
+  return d.toISOString().slice(2, 10).replace(/-/g, "");
+}
+
+function orderNumber() {
+  const n = crypto.getRandomValues(new Uint16Array(1))[0] % 9000 + 1000;
+  return `GLZ-${hawaiiDate()}-${n}`;
+}
+
+async function isOwner(request, env) {
+  if (!env.ADMIN_PASSWORD) return false;
+  const given = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(given)),
+    crypto.subtle.digest("SHA-256", enc.encode(env.ADMIN_PASSWORD)),
+  ]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
+// ============ ROUTES ============
+async function createOrder(request, env) {
+  const raw = await request.text();
+  if (raw.length > 20000) return bad("Order too large");
+  let body;
+  try { body = JSON.parse(raw); } catch { return bad("Invalid JSON"); }
+
+  if (body.website) return json({ ok: true }); // honeypot: bots fill hidden fields
+
+  const name = str(body.name, 100);
+  const contact = str(body.contact, 150);
+  const address = str(body.address, 300);
+  const fulfillment = body.fulfillment;
+  const payment = body.payment;
+  const member = body.member === true;
+
+  if (!name || !contact) return bad("Name and contact are required");
+  if (!["pickup", "delivery", "shipping"].includes(fulfillment)) return bad("Invalid fulfillment");
+  if (fulfillment !== "pickup" && !address) return bad("Address is required for delivery or shipping");
+  if (!PAYMENTS.includes(payment)) return bad("Invalid payment method");
+  if (!Array.isArray(body.items) || !body.items.length || body.items.length > 40) return bad("Cart is empty");
+
+  // Re-price every line on the server; never trust client totals
+  const items = [];
+  for (const i of body.items) {
+    const size = SIZES[i?.size];
+    const qty = Number(i?.qty);
+    const mods = str(i?.mods, 120);
+    if (!(i?.flavor in FLAVORS) || !size || !Number.isInteger(qty) || qty < 1 || qty > 50) return bad("Invalid item");
+    if (!validMods(i.flavor, mods)) return bad(`Invalid options for ${i.flavor}`);
+    items.push({ flavor: i.flavor, size: i.size, sizeLabel: size.label, mods, qty, ready: i.ready === true, price: size.price * qty });
+  }
+
+  const subtotal = items.reduce((s, i) => s + i.price, 0);
+  const credits = items.reduce((s, i) => s + SIZES[i.size].credits * i.qty, 0);
+  const bags = items.reduce((s, i) => s + i.qty, 0);
+  const best = PROMOS.filter(p => credits >= p.min)
+    .map(p => ({ label: p.label, amount: p.calc(subtotal) }))
+    .sort((a, b) => b.amount - a.amount)[0];
+  const discount = member && best ? round2(best.amount) : 0;
+  const promo = discount ? best.label : null;
+
+  const tip = round2(Number(body.tip) || 0);
+  if (tip < 0 || (tip > 0 && tip < 1) || tip > 10000) return bad("Tips must be $1 or more");
+
+  const shippingNote =
+    fulfillment === "pickup" ? "Free" :
+    fulfillment === "delivery" ? (credits >= FREE_DELIVERY_MIN ? "Free" : "TBD") :
+    (credits >= FREE_SHIPPING_MIN ? "Free" : "Quoted");
+  const total = round2(subtotal - discount + tip);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const number = orderNumber();
+    try {
+      await env.DB.prepare(
+        `INSERT INTO orders (order_number, customer_name, contact, address, fulfillment, payment, member,
+           items, bags, bag_credits, subtotal, discount, promo, tip, total, shipping_note)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`
+      ).bind(number, name, contact, address || null, fulfillment, payment, member ? 1 : 0,
+        JSON.stringify(items), bags, credits, subtotal, discount, promo, tip, total, shippingNote).run();
+      return json({ ok: true, orderNumber: number, subtotal, discount, promo, tip, total, shippingNote }, 201);
+    } catch (err) {
+      if (!String(err).includes("UNIQUE")) throw err; // retry only on order-number collision
+    }
+  }
+  return json({ error: "Could not create order, please try again" }, 503);
+}
+
+async function listOrders(url, env) {
+  const status = url.searchParams.get("status");
+  const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 500);
+  const stmt = STATUSES.includes(status)
+    ? env.DB.prepare("SELECT * FROM orders WHERE status = ?1 ORDER BY created_at DESC LIMIT ?2").bind(status, limit)
+    : env.DB.prepare("SELECT * FROM orders ORDER BY created_at DESC LIMIT ?1").bind(limit);
+  const { results } = await stmt.all();
+  return json({ orders: results.map(o => ({ ...o, items: JSON.parse(o.items), member: !!o.member })) });
+}
+
+async function updateOrder(number, request, env) {
+  let body;
+  try { body = await request.json(); } catch { return bad("Invalid JSON"); }
+  const sets = [], args = [];
+  if (body.status !== undefined) {
+    if (!STATUSES.includes(body.status)) return bad("Invalid status");
+    sets.push(`status = ?${args.push(body.status)}`);
+  }
+  if (body.owner_notes !== undefined) sets.push(`owner_notes = ?${args.push(str(body.owner_notes, 2000) || null)}`);
+  if (!sets.length) return bad("Nothing to update");
+  sets.push("updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')");
+  const res = await env.DB.prepare(`UPDATE orders SET ${sets.join(", ")} WHERE order_number = ?${args.push(number)}`)
+    .bind(...args).run();
+  return res.meta.changes ? json({ ok: true }) : json({ error: "Order not found" }, 404);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const method = request.method;
+
+    try {
+      if (pathname === "/api/orders" && method === "POST") return await createOrder(request, env);
+
+      if (pathname.startsWith("/api/admin/")) {
+        if (!(await isOwner(request, env))) return json({ error: "Unauthorized" }, 401);
+        if (pathname === "/api/admin/orders" && method === "GET") return await listOrders(url, env);
+        const m = pathname.match(/^\/api\/admin\/orders\/(GLZ-\d{6}-\d{4})$/);
+        if (m && method === "PATCH") return await updateOrder(m[1], request, env);
+      }
+
+      if (pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
+      return env.ASSETS.fetch(request);
+    } catch (err) {
+      console.error(err);
+      return json({ error: "Server error" }, 500);
+    }
+  },
+};

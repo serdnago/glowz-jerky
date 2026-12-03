@@ -653,3 +653,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* Spam-trap field: off-screen for people, still visible to bots */
+.hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>GLOWZ Orders</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧾</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Kaushan+Script&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20261203b">
+  <style>
+    body { background: var(--cream); }
+    [hidden] { display: none !important; }
+    .admin { width: min(1100px, 100% - 32px); margin: 28px auto 60px; }
+    .admin__top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    .admin__top h1 { font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 2.2rem; margin: 0; }
+    .admin__top .spacer { flex: 1; }
+    .btn--dark { background: var(--char); color: var(--cream); }
+    .login { max-width: 380px; margin: 12vh auto; background: #fff; border-radius: var(--radius); padding: 30px; box-shadow: var(--shadow); display: grid; gap: 12px; text-align: center; }
+    .login input { width: 100%; padding: 13px 15px; border-radius: 12px; border: 2px solid var(--kraft); background: var(--cream); font: inherit; }
+    .login input:focus { outline: none; border-color: var(--lava); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat { background: var(--char); color: var(--cream); border-radius: 16px; padding: 14px 16px; }
+    .stat b { display: block; font-family: var(--display); font-weight: 400; font-size: 2rem; color: var(--ember); line-height: 1.1; }
+    .stat small { color: #cdb59a; }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .filters button { border: 2px solid var(--char); background: transparent; border-radius: 999px; padding: 6px 14px; font-weight: 700; }
+    .filters button.is-active { background: var(--char); color: var(--cream); }
+    .orders { display: grid; gap: 12px; }
+    .order { background: #fff; border: 2px solid var(--kraft); border-left: 8px solid var(--muted); border-radius: 16px; padding: 16px 18px; display: grid; gap: 10px; }
+    .order[data-status="New"] { border-left-color: var(--lava); }
+    .order[data-status="Preparing"] { border-left-color: var(--ember); }
+    .order[data-status="Ready"] { border-left-color: var(--leaf-2); }
+    .order[data-status="Completed"] { border-left-color: var(--char); opacity: .8; }
+    .order[data-status="Canceled"] { opacity: .5; }
+    .order__head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+    .order__num { font-family: var(--display); font-size: 1.3rem; letter-spacing: .5px; }
+    .order__total { margin-left: auto; font-weight: 700; font-size: 1.2rem; }
+    .order__meta { color: var(--muted); font-size: .9rem; }
+    .order ul { margin: 0; padding-left: 18px; }
+    .order__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: .92rem; }
+    .order__grid span { color: var(--muted); }
+    .order__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .order__actions select, .order__actions textarea { font: inherit; border: 2px solid var(--kraft); border-radius: 10px; padding: 8px 10px; background: var(--cream); }
+    .order__actions textarea { flex: 1; min-width: 200px; min-height: 40px; resize: vertical; }
+    .empty { text-align: center; padding: 40px; color: var(--muted); border: 3px dashed var(--kraft-2); border-radius: 18px; }
+    .err { color: var(--hibiscus); font-weight: 700; }
+    @media (max-width: 600px) { .order__grid { grid-template-columns: 1fr; } .order__total { margin-left: 0; } }
+  </style>
+</head>
+<body>
+
+<form class="login" id="login">
+  <div class="logo" style="justify-content:center"><span class="logo__glowz" style="color:var(--char);text-shadow:none">GLOWZ</span><span class="logo__flower">🌺</span></div>
+  <h2 style="font-family:var(--display);font-weight:400;text-transform:uppercase;margin:0">Owner orders</h2>
+  <input type="password" id="pw" placeholder="Admin password" autocomplete="current-password" required>
+  <button class="btn btn--lava btn--block" type="submit">Sign in</button>
+  <p class="err" id="loginErr" hidden></p>
+</form>
+
+<main class="admin" id="admin" hidden>
+  <div class="admin__top">
+    <h1>🧾 Orders</h1>
+    <span class="spacer"></span>
+    <span class="order__meta" id="updated"></span>
+    <button class="btn btn--sm btn--lava" id="refresh">↻ Refresh</button>
+    <button class="btn btn--sm btn--dark" id="logout">Sign out</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="filters" id="filters"></div>
+  <div class="orders" id="orders"></div>
+</main>
+
+<script src="admin.js?v=20261203b"></script>
+</body>
+</html>

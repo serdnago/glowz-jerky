@@ -1,0 +1,19 @@
+name = "glowz-jerky"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+
+# The static site (index.html, styles.css, app.js, img/) is served as assets.
+# Files listed in .assetsignore are never published.
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "glowz-orders"
+# Replaced with the real id after `npx wrangler d1 create glowz-orders`
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[observability]
+enabled = true

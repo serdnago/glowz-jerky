@@ -35,6 +35,7 @@ const INVENTORY = [];
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const money = n => "$" + (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, "");
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const radio = name => $(`input[name="${name}"]:checked`)?.value ?? "";
 
 function toast(msg) {
@@ -261,11 +262,50 @@ function orderNumber() {
   return `GLZ-${ymd}-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
-$("#checkout").addEventListener("submit", e => {
+// Saves the order to the database; resolves to the server's order (or null if unreachable)
+async function saveOrder(f, t) {
+  try {
+    const res = await fetch("/api/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: f.get("name"), contact: f.get("contact"), address: f.get("address"),
+        fulfillment: t.ship, payment: f.get("pay"), member: t.member, tip: t.tip,
+        website: f.get("website"),
+        items: cart.map(({ flavor, size, mods, qty, ready }) => ({ flavor, size, mods, qty, ready })),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+    if (res.status === 400) throw new Error(data.error || "Please check your order and try again.");
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err; // TypeError = network down / no backend
+  }
+  return null;
+}
+
+$("#checkout").addEventListener("submit", async e => {
   e.preventDefault();
   const f = new FormData(e.target);
   const t = calc();
-  const num = orderNumber();
+  const btn = $("#placeOrderBtn");
+  const errBox = $("#checkoutError");
+  errBox.hidden = true;
+  btn.disabled = true; btn.textContent = "Placing order…";
+
+  let saved;
+  try {
+    saved = await saveOrder(f, t);
+  } catch (err) {
+    errBox.textContent = "⚠️ " + err.message; errBox.hidden = false;
+    btn.disabled = false; btn.textContent = "Place order";
+    return;
+  }
+  btn.disabled = false; btn.textContent = "Place order";
+
+  // If the server is unreachable, fall back to a local number and ask them to email it
+  const num = saved?.orderNumber || orderNumber();
+  if (saved) Object.assign(t, { discount: saved.discount, tip: saved.tip, total: saved.total });
   const lines = cart.map(i => `${i.qty} × ${i.flavor} (${SIZES[i.size].label} ${SIZES[i.size].oz}${i.mods ? ", " + i.mods : ""})`);
   const shipLabel = { pickup: "Pickup", delivery: "Oʻahu delivery", shipping: "USA shipping" }[t.ship];
 
@@ -281,11 +321,16 @@ $("#checkout").addEventListener("submit", e => {
     `Payment: ${f.get("pay")} on ${t.ship === "pickup" ? "pickup" : "delivery"}`,
   ].filter(l => l !== "").join("\n");
 
+  const mailto = `mailto:${EMAIL}?subject=${encodeURIComponent("GLOWZ order " + num)}&body=${encodeURIComponent(body)}`;
+  $("#modalTitle").textContent = saved ? "Mahalo! Order received." : "Almost done — send it to us!";
+  $("#modalNote").textContent = saved
+    ? "We'll reach out to confirm. Made-to-order jerky is ready in about 1–2 weeks."
+    : "We couldn't reach our order system just now. Tap the email link above so we get your order.";
   $("#orderNum").textContent = num;
   $("#orderSummary").innerHTML = `
-    <ul>${lines.map(l => `<li>${l}</li>`).join("")}</ul>
-    <b>Total: ${money(t.total)}</b> · ${shipLabel} · ${f.get("pay")}
-    <p class="note"><a href="mailto:${EMAIL}?subject=${encodeURIComponent("GLOWZ order " + num)}&body=${encodeURIComponent(body)}">📩 Email a copy of this order to GLOWZ</a></p>`;
+    <ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
+    <b>Total: ${money(t.total)}</b> · ${shipLabel} · ${escapeHtml(f.get("pay"))}
+    <p class="note"><a href="${mailto}">📩 ${saved ? "Email a copy of this order to GLOWZ" : "Email this order to GLOWZ"}</a></p>`;
   openDrawer(false);
   $("#modal").classList.add("is-on");
   $("#modal").setAttribute("aria-hidden", "false");

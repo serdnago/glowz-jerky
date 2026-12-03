@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Kaushan+Script&family=Permanent+Marker&display=swap" rel="stylesheet">
   <!-- Bump ?v= on every update so browsers fetch the new files -->
-  <link rel="stylesheet" href="styles.css?v=20261203">
+  <link rel="stylesheet" href="styles.css?v=20261203b">
 </head>
 <body>
 
@@ -435,10 +435,13 @@
       <input type="text" name="name" placeholder="Your name" required>
       <input type="text" name="contact" placeholder="Phone or email" required>
       <input type="text" name="address" id="addressField" placeholder="Delivery / shipping address" hidden>
+      <!-- Spam trap: hidden from people, bots fill it in -->
+      <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
 
       <div class="totals" id="totals"></div>
       <p class="note">⏱️ Made-to-order items take ~1–2 weeks. No payment needed now.</p>
-      <button type="submit" class="btn btn--lava btn--block">Place order</button>
+      <button type="submit" class="btn btn--lava btn--block" id="placeOrderBtn">Place order</button>
+      <p class="note" id="checkoutError" role="alert" hidden></p>
     </form>
   </div>
 </aside>
@@ -447,16 +450,16 @@
 <div class="modal" id="modal" aria-hidden="true">
   <div class="modal__card">
     <div class="modal__shaka">🤙</div>
-    <h3>Mahalo! Order received.</h3>
+    <h3 id="modalTitle">Mahalo! Order received.</h3>
     <p class="modal__num">Order <b id="orderNum"></b></p>
     <div id="orderSummary" class="modal__summary"></div>
-    <p class="note">We'll reach out to confirm. Made-to-order jerky is ready in about 1–2 weeks.</p>
+    <p class="note" id="modalNote">We'll reach out to confirm. Made-to-order jerky is ready in about 1–2 weeks.</p>
     <button class="btn btn--lava" id="modalClose">Shoots!</button>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=20261203"></script>
+<script src="app.js?v=20261203b"></script>
 </body>
 </html>
