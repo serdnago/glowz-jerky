@@ -4,6 +4,8 @@
 //   PATCH /api/admin/orders/:orderNumber   owner updates status / notes
 // Everything else is served from the static site (see wrangler.toml [assets]).
 
+const CANONICAL_HOST = "glowzjerky.com";
+
 // ============ PRICING (keep in sync with app.js) ============
 const SIZES = {
   regular: { label: "Regular", price: 25, credits: 1 },
@@ -171,6 +173,13 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
     const method = request.method;
+
+    // One real address: send www and workers.dev visitors to glowzjerky.com (keeps path and query)
+    if (env.CANONICAL_REDIRECT !== "off" &&
+        (url.hostname === `www.${CANONICAL_HOST}` || url.hostname.endsWith(".workers.dev"))) {
+      const to = `https://${CANONICAL_HOST}${pathname}${url.search}`;
+      return Response.redirect(to, method === "GET" || method === "HEAD" ? 301 : 308);
+    }
 
     try {
       if (pathname === "/api/orders" && method === "POST") return await createOrder(request, env);

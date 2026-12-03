@@ -2,12 +2,24 @@ name = "glowz-jerky"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 
+# glowzjerky.com is the real address; www and workers.dev redirect to it (see worker/index.js)
+workers_dev = true
+routes = [
+  { pattern = "glowzjerky.com", custom_domain = true },
+  { pattern = "www.glowzjerky.com", custom_domain = true },
+]
+
 # The static site (index.html, styles.css, app.js, img/) is served as assets.
 # Files listed in .assetsignore are never published.
+# The Worker runs first on every request so it can redirect old addresses.
 [assets]
 directory = "."
 binding = "ASSETS"
-run_worker_first = ["/api/*"]
+run_worker_first = true
+
+[vars]
+# Set to "off" to stop sending www / workers.dev visitors to glowzjerky.com
+CANONICAL_REDIRECT = "on"
 
 [[d1_databases]]
 binding = "DB"
