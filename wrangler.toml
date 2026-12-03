@@ -12,8 +12,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "glowz-orders"
-# Replaced with the real id after `npx wrangler d1 create glowz-orders`
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "1a8dca0e-0482-49b6-87c0-dd98cc032d7c"
 
 [observability]
 enabled = true
